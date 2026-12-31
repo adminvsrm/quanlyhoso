@@ -243,8 +243,45 @@ function health(){
  }).join('')
  box('Kiểm tra kho','<div class="span">'+rows.length+' hồ sơ · '+(rows.reduce((s,d)=>s+(d.raw||'').length*0.75,0)/1048576).toFixed(2)+' MiB tệp đính kèm'+(bad||empty('Chưa phát hiện bất thường.'))+'</div>')
 }
+function zipFiles(entries){
+ const blocks=[],central=[],table=new Uint32Array(256)
+ for(let i=0;i<256;i++){let c=i;for(let j=0;j<8;j++)c=c&1?0xedb88320^(c>>>1):c>>>1;table[i]=c}
+ const u16=n=>[n&255,n>>>8&255],u32=n=>[...u16(n),...u16(n>>>16)]
+ let offset=0,length=0
+ if(entries.length>65534)throw Error('Quá nhiều tệp. Hãy chia theo hồ sơ.')
+ for(const [name,raw] of entries){
+ const n=enc.encode(name),data=typeof raw==='string'?enc.encode(raw):raw
+ let crc=-1
+ for(const x of data)crc=table[(crc^x)&255]^(crc>>>8)
+ const common=[20,0,0,8,0,0,0,0,33,0,...u32(~crc),...u32(data.length),...u32(data.length),...u16(n.length),0,0]
+ const h=Uint8Array.from([80,75,3,4,...common,...n]),c=Uint8Array.from([80,75,1,2,20,0,...common,0,0,0,0,0,0,0,0,0,0,...u32(offset),...n])
+ blocks.push(h,data);central.push(c);offset+=h.length+data.length;length+=c.length
+ if(offset+length>0xffffffff)throw Error('Gói quá lớn.')
+ }
+ return new Blob([...blocks,...central,Uint8Array.from([80,75,5,6,0,0,0,0,...u16(entries.length),...u16(entries.length),...u32(length),...u32(offset),0,0])],{type:'application/zip'})
+}
+function handover(y){
+ const docs=live().filter(d=>d.date.startsWith(y+'-')),groups=new Map(),files=[]
+ if(!docs.length)throw Error('Không có hồ sơ trong năm.')
+ const clean=s=>String(s).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,70).replace(/[. ]+$/,'')
+ for(const d of docs){
+ const group=d.group||d.folder
+ if(!groups.has(group))groups.set(group,{dir:(groups.size+1)+'-'+clean(group)+'/',rows:[]})
+ const {dir,rows}=groups.get(group)
+ const name=(rows.length+1)+'-'+(d.raw?clean(d.name.replace(/\.[^.]+$/,''))+(d.name.match(/\.[a-z0-9]{1,10}$/i)?.[0]||'.bin'):clean(d.title)+'.txt')
+ files.push([dir+name,d.raw?bytes(d.raw):'\ufeff'+d.body])
+ rows.push([name,d.num,fmt(d.date),d.title,d.sender,d.recipient,d.book].map(v=>String(v||'').replace(/[\t\r\n]+/g,' ').replace(/^\s*[=+@-]/,"'$&")).join('\t'))
+ }
+ const summary=[]
+ for(const [group,{dir,rows}] of groups){
+ files.push([dir+'Muc-luc.tsv','\ufeffTệp\tSố\tNgày\tTrích yếu\tNơi gửi\tNơi nhận\tSổ\r\n'+rows.join('\r\n')])
+ summary.push(group+' — '+rows.length+' văn bản')
+ }
+ files.push(['Bien-ban.txt','\ufeffBIÊN BẢN GIAO NỘP HỒ SƠ NĂM '+y+'\r\nĐơn vị: '+db.unit+'\r\nThời gian, địa điểm: …\r\nBên giao: …\r\nBên nhận: …\r\n'+summary.join('\r\n')+'\r\nTổng cộng: '+groups.size+' hồ sơ, '+docs.length+' văn bản.\r\nTình trạng, ý kiến: …\r\nĐại diện bên giao                 Đại diện bên nhận'])
+ return zipFiles(files)
+}
 function toolsPanel(){
- return '<section><h2>Lưu trữ cuối năm</h2><div class="row">'+input('year','Năm hồ sơ',db.year||today().slice(0,4),'number')+btn('annual','Xuất kho năm')+btn('roll','Tạo kho năm sau')+btn('health','Kiểm tra kho')+'</div><p>Xuất bản sao .qlhs, giữ nguyên kho hiện tại. Mở kho mới bằng Phục hồi trong hồ sơ trình duyệt riêng.</p></section><section><h2>Sao lưu ngoài trình duyệt</h2><div class="row">'+sel('frequency','Khi ứng dụng đang mở',['Tắt','Mỗi lần mở','Hằng ngày','Hằng tuần'],db.frequency||'Tắt')+btn('schedule','Áp dụng lịch')+btn('now','Sao lưu ngay')+'</div><small>Cần quyền ghi thư mục và mật khẩu kho.</small></section>'
+ return '<section><h2>Lưu trữ cuối năm</h2><div class="row">'+input('year','Năm hồ sơ',db.year||today().slice(0,4),'number')+btn('annual','Xuất kho năm')+btn('handover','Nộp lưu ZIP')+btn('roll','Tạo kho năm sau')+btn('health','Kiểm tra kho')+'</div><p>Xuất bản sao .qlhs, giữ nguyên kho hiện tại. Mở kho mới bằng Phục hồi trong hồ sơ trình duyệt riêng.</p></section><section><h2>Sao lưu ngoài trình duyệt</h2><div class="row">'+sel('frequency','Khi ứng dụng đang mở',['Tắt','Mỗi lần mở','Hằng ngày','Hằng tuần'],db.frequency||'Tắt')+btn('schedule','Áp dụng lịch')+btn('now','Sao lưu ngay')+'</div><small>Cần quyền ghi thư mục và mật khẩu kho.</small></section>'
 }
 let backing=false
 async function external(force=false,opening=false){
@@ -407,6 +444,12 @@ async function act(a,id){
  await save('Cập nhật lịch sao lưu',()=>db.frequency=frequency)
  return external(true)}
  case 'now':if(!key||!db.frequency||db.frequency==='Tắt')return alert('Đặt mật khẩu và áp dụng lịch trước.');return external(true)
+ case 'handover':{
+ const y=val('year')
+ if(!/^[1-9][0-9]{3}$/.test(y))return alert('Năm không hợp lệ.')
+ if(live().some(d=>d.date.startsWith(y+'-')&&flagged([d.title,d.name,d.body,d.note].join(' '))))return alert('Có dấu hiệu mật. Dừng xuất và kiểm tra.')
+ if(confirm('ZIP không mã hóa, gồm bản gốc, bản thảo TXT, mục lục và biên bản. Chỉ xuất dữ liệu đã kiểm tra không mật. Tiếp tục?'))download(handover(y),'Nop-luu-'+y+'.zip')
+ return}
  case 'roll':case 'annual':{
  const y=val('year');if(!/^[1-9][0-9]{3}$/.test(y)||y==='9999')return alert('Năm không hợp lệ.')
  const data=yearData(y,a==='roll')

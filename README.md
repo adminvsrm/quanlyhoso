@@ -6,7 +6,7 @@ Bản thử nghiệm 0.2 cho một người dùng. Chỉ dùng dữ liệu thử
 
 - [Bản web GitHub Pages](https://adminvsrm.github.io/quanlyhoso/) dành cho dữ liệu thử. Để làm việc ngoại tuyến, tải HTML xuống máy trước. Tránh đưa dữ liệu nội bộ vào trang công khai vì các dự án Pages trên cùng tên miền có thể dùng chung vùng lưu trình duyệt.
 - Chọn chu kỳ tuần, tháng, quý hoặc năm khi tạo việc. Hoàn thành một kỳ sẽ sinh kỳ kế tiếp, giữ ngày gốc khi qua tháng ngắn. Thanh nhắc cho phép hoãn 10 phút hoặc tắt. Xuất .ics theo tháng để nhập lịch ngoài.
-- Thiết đặt → Kiểm tra kho để rà soát dung lượng, tên, độ sâu và tệp trùng. Xuất kho năm lấy văn bản, việc, ghi chép trong năm cùng tài liệu liên kết công việc. Tạo kho năm sau xuất cấu hình, mẫu và toàn bộ việc mở kèm văn bản liên quan. Đây là bản sao .qlhs, chưa phải gói nộp lưu theo biểu mẫu cơ quan. Phục hồi trong hồ sơ trình duyệt mới để giữ nguyên kho cũ.
+- Thiết đặt → Kiểm tra kho để rà soát dung lượng, tên, độ sâu và tệp trùng. Xuất kho năm lấy văn bản, việc, ghi chép trong năm cùng tài liệu liên kết công việc. Tạo kho năm sau xuất cấu hình, mẫu và toàn bộ việc mở kèm văn bản liên quan. Nộp lưu ZIP tạo thư mục theo đợt hoặc ngành, bản gốc, bản thảo TXT, mục lục TSV và dự thảo biên bản. ZIP không mã hóa. Hai nút xuất kho tạo bản sao .qlhs, chưa phải gói nộp lưu theo biểu mẫu cơ quan. Phục hồi trong hồ sơ trình duyệt mới để giữ nguyên kho cũ.
 - Đặt mật khẩu trước khi áp dụng lịch sao lưu. Trình duyệt hỗ trợ chọn thư mục có thể ghi bản đầy đủ mỗi lần mở, sau 24 giờ hoặc 7 ngày trong lúc mở. Kiểm tra quyền ghi và dung lượng định kỳ. Không tự xóa bản cũ. Lịch bị tắt sau phục hồi.
 
 ## Bắt đầu

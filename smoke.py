@@ -30,6 +30,7 @@ with sync_playwright() as playwright:
  if(!val("body").includes("Việc đã hoàn thành"))throw Error("outline")
  closeBox()
  if(!backup.iv||db.docs.length!==2||db.tasks.length!==1||db.docs.find(x=>x.id===d.id).note!=='abc')throw Error('restore')
+ if((await handover('2026').arrayBuffer()).byteLength<200)throw Error('zip')
  const next=yearData('2026',true)
  if(next.docs.length!==1||next.year!==2027||db.docs.length!==2)throw Error('year')
  if((await unpack(await pack(next))).data.docs.length!==1)throw Error('year encryption')
