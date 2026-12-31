@@ -1,0 +1,57 @@
+name: Offline verification and Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh win-build.sh && python3 build.py && cmp HoSo.html index.html
+      - run: mkdir public && cp index.html HoSo.html HoSo-*.zip public/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows
+          path: windows/HoSo.exe
+  browser:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Windows
+          path: windows
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright && playwright install chromium
+      - run: python smoke.py
+      - run: python extension_test.py
+      - shell: pwsh
+        run: |
+          $errorsFound=$null
+          [System.Management.Automation.Language.Parser]::ParseFile("$pwd/windows/OCR-Windows.ps1",[ref]$null,[ref]$errorsFound) | Out-Null
+          if ($errorsFound) { throw $errorsFound }
+          $p=Start-Process windows/HoSo.exe -PassThru
+          if (!$p.WaitForExit(15000) -or $p.ExitCode -ne 0) {throw "Launcher failed"}
+  publish:
+    needs: [build,browser]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/deploy-pages@v4
