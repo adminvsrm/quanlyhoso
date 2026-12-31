@@ -32,7 +32,16 @@ jobs:
       - run: python smoke.py
       - run: python extension_test.py
         if: always()
+      - uses: browser-actions/setup-chrome@v2
+        id: chrome
+        with:
+          chrome-version: stable
+      - name: Load MV3 on Chrome for Testing
+        run: python extension_test.py
+        env:
+          CFT_BIN: ${{ steps.chrome.outputs.chrome-path }}
       - shell: pwsh
+        if: always()
         run: |
           $errorsFound=$null
           [System.Management.Automation.Language.Parser]::ParseFile("$pwd/windows/OCR-Windows.ps1",[ref]$null,[ref]$errorsFound) | Out-Null

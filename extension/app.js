@@ -23,10 +23,10 @@ async function derive(pass,s){
  const k=await crypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey'])
  return crypto.subtle.deriveKey({name:'PBKDF2',salt:bytes(s),iterations:600000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
 }
-async function pack(){
- if(!key)return {data:db,rev}
+async function pack(data=db){
+ if(!key)return {data,rev}
  const iv=crypto.getRandomValues(new Uint8Array(12))
- return {iv:b64(iv),salt,rev,data:b64(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(db)))))}
+ return {iv:b64(iv),salt,rev,data:b64(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(data)))))}
 }
 async function unpack(p){
  if(!p.iv)return p.data
@@ -46,7 +46,7 @@ async function boot(){
  store=await request(r);const p=await request(store.transaction('vault').objectStore('vault').get('now'))
  if(p?.iv){shell.innerHTML='<section>Kho đang khóa · '+btn('unlock','Mở kho','primary')+'</section>';const o=await unpack(p);key=o.k;salt=p.salt;db=o.data}
  else if(p)db=p.data
- rev=p?.rev||0;locked=false;render()
+ rev=p?.rev||0;locked=false;render();external(false,true).catch(e=>toast(e.message))
 }
 async function save(msg,change,reset=false){
  if(busy)return
@@ -205,15 +205,83 @@ function filterBox(){
  const dist=k=>['',...new Set(live().map(d=>d[k]).filter(Boolean))]
  box('Lọc văn bản',Object.entries({folder:['Thư mục',['',...db.folders]],book:['Sổ',['','Đến','Đi','Dự thảo']],kind:['Loại',['',...kinds]],tag:['Nhãn',['',...tags]],person:['Người xử lý',dist('person')],group:['Hồ sơ đợt',dist('group')],smart:['Thư mục thông minh',['','Ghim','Có ghi chú','Trùng','Có hạn','Gần đây','Có liên kết']]}).map(([k,[t,l]])=>sel(k,t,l,filters[k])).join('')+['from','to','due'].map((n,i)=>input(n,['Từ ngày','Đến ngày','Hạn xử lý'][i],filters[n],'date')).join(''),btn('apply','Áp dụng','primary'))
 }
+const cycles=['Không lặp','Hằng tuần','Hằng tháng','Hằng quý','Hằng năm']
+function complete(t){
+ const i=cycles.indexOf(t.cycle)
+ if(t.stage!==stages[2]||i<1||t.next)return
+ const d=new Date(t.date+'T12:00:00'),anchor=t.anchor||d.getDate()
+ if(i===1)d.setDate(d.getDate()+7)
+ else{
+ d.setMonth(d.getMonth()+[0,0,1,3,12][i],1)
+ d.setDate(Math.min(anchor,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()))
+ }
+ t.next=uid()
+ db.tasks.push({...t,anchor,id:t.next,next:null,date:date(d),stage:stages[0],note:'',snooze:0,muted:false})
+}
+function calendarFile(tasks){
+ const clean=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/[,;]/g,'\\$&')
+ const stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z'
+ const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//HoSo//CTD//VI']
+ for(const t of tasks){
+ const day=t.date.replace(/-/g,'')
+ lines.push('BEGIN:VEVENT','UID:'+clean(t.id)+'@hoso.local','DTSTAMP:'+stamp,t.time?'DTSTART:'+day+'T'+clean(t.time).replace(':','')+'00':'DTSTART;VALUE=DATE:'+day,'SUMMARY:'+clean(t.title),'DESCRIPTION:'+clean(t.person),'END:VEVENT')
+ }
+ lines.push('END:VCALENDAR')
+ return lines.map(l=>{let row='',len=0;for(const c of l){const n=enc.encode(c).length;if(len+n>74){row+='\r\n ';len=1}row+=c;len+=n}return row}).join('\r\n')+'\r\n'
+}
+function yearData(y,next){
+ const tasks=db.tasks.filter(t=>next?t.stage!==stages[2]:t.date.startsWith(y+'-'))
+ const ids=new Set(tasks.map(t=>t.doc).filter(Boolean))
+ const docs=live().filter(d=>ids.has(d.id)||(!next&&d.date.startsWith(y+'-')))
+ return {...db,docs,tasks,notes:next?[]:db.notes.filter(n=>n.date.startsWith(y+'-')),log:[],year:+y+Number(next)}
+}
+function health(){
+ const rows=live(),bad=rows.map(d=>{
+ const path=d.folder+'/'+d.name
+ const w=[path.length>220&&'Đường dẫn dài',/[<>:"/\\|?*]/.test(d.name)&&'Ký tự lạ',d.folder.split('/').length>6&&'Nhiều tầng',!d.body&&'Chưa có chữ',duplicate(d)&&'Trùng',d.name!==suggest(d)&&'Tên khác gợi ý'].filter(Boolean)
+ return w.length?btn('edit',d.title+' · '+w.join(', '),'list',d.id):''
+ }).join('')
+ box('Kiểm tra kho','<div class="span">'+rows.length+' hồ sơ · '+(rows.reduce((s,d)=>s+(d.raw||'').length*0.75,0)/1048576).toFixed(2)+' MiB tệp đính kèm'+(bad||empty('Chưa phát hiện bất thường.'))+'</div>')
+}
+function toolsPanel(){
+ return '<section><h2>Lưu trữ cuối năm</h2><div class="row">'+input('year','Năm hồ sơ',db.year||today().slice(0,4),'number')+btn('annual','Xuất kho năm')+btn('roll','Tạo kho năm sau')+btn('health','Kiểm tra kho')+'</div><p>Xuất bản sao .qlhs, giữ nguyên kho hiện tại. Mở kho mới bằng Phục hồi trong hồ sơ trình duyệt riêng.</p></section><section><h2>Sao lưu ngoài trình duyệt</h2><div class="row">'+sel('frequency','Khi ứng dụng đang mở',['Tắt','Mỗi lần mở','Hằng ngày','Hằng tuần'],db.frequency||'Tắt')+btn('schedule','Áp dụng lịch')+btn('now','Sao lưu ngay')+'</div><small>Cần quyền ghi thư mục và mật khẩu kho.</small></section>'
+}
+let backing=false
+async function external(force=false,opening=false){
+ if(locked||busy||backing||!key||!db.frequency||db.frequency==='Tắt')return
+ backing=true
+ try{
+ const s=store.transaction('vault').objectStore('vault')
+ const [dir,last]=await Promise.all([request(s.get('dir')),request(s.get('last'))])
+ if(!dir)return
+ if(!force&&(db.frequency==='Mỗi lần mở'?!opening:last&&Date.now()-last<(db.frequency==='Hằng tuần'?7:1)*86400000))return
+ if(await dir.queryPermission({mode:'readwrite'})!=='granted'&&(!force||await dir.requestPermission({mode:'readwrite'})!=='granted'))throw Error('Cấp lại quyền sao lưu trong Thiết đặt.')
+ const p=await pack()
+ if(!p.iv)throw Error('Cần đặt mật khẩu.')
+ const f=await dir.getFileHandle('HoSo-'+today()+'-'+uid()+'.qlhs',{create:true})
+ const w=await f.createWritable();await w.write(JSON.stringify(p));await w.close()
+ store.transaction('vault','readwrite').objectStore('vault').put(Date.now(),'last')
+ toast('Đã sao lưu ra thư mục đã chọn')
+ }finally{backing=false}
+}
+setInterval(()=>external().catch(e=>toast(e.message)),60000)
+function reminders(){
+ const el=$('#alerts')
+ if(!el||locked)return
+ const list=db.tasks.filter(t=>!t.muted&&t.stage!==stages[2]&&!(t.snooze>Date.now())&&new Date(t.date+'T'+(t.time||'08:00')).getTime()<=Date.now())
+ el.innerHTML=list.slice(0,5).map(t=>'<div class="row" style="padding:8px;background:var(--pale)">'+btn('task','Đến hạn · '+t.title,'link grow',t.id)+btn('later','Nhắc sau 10 phút','',t.id)+btn('mute','Tắt','',t.id)+'</div>').join('')
+}
+setInterval(reminders,20000)
+
 function task(t={},doc,dateValue){
  editing={id:uid(),date:dateValue||today(),stage:stages[0],folder:doc?.folder,doc:doc?.id,person:doc?.person,title:doc?.body?.split('\n').find(l=>/giao |yêu cầu |hoàn thành/i.test(l))||doc?.title,...t}
  const x=editing
- box('Công việc',input('title','Nội dung *',x.title)+sel('kind','Nghiệp vụ',jobs,x.kind)+input('date','Hạn',doc?.due||x.date,'date')+input('time','Giờ nhắc',x.time,'time')+input('person','Giao cho',x.person)+sel('stage','Tiến độ',stages,x.stage)+sel('folder','Ngành',db.folders,x.folder)+input('times','Số lần nhắc · cách nhau 5 phút',x.times||1,'number','min="1" max="10"')+area('note','Kết quả / ghi chú',x.note), (get(x.doc)?btn('view','Văn bản gốc','',x.doc):'')+(t.id?btn('removeTask','Xóa','',t.id):'')+btn('saveTask','Lưu việc','primary'))
+ box('Công việc',input('title','Nội dung *',x.title)+sel('kind','Nghiệp vụ',jobs,x.kind)+input('date','Hạn',doc?.due||x.date,'date')+input('time','Giờ nhắc',x.time,'time')+input('person','Giao cho',x.person)+sel('stage','Tiến độ',stages,x.stage)+sel('folder','Ngành',db.folders,x.folder)+sel('cycle','Lặp sau khi hoàn thành',cycles,x.cycle)+input('times','Số lần nhắc · cách nhau 5 phút',x.times||1,'number','min="1" max="10"')+area('note','Kết quả / ghi chú',x.note), (get(x.doc)?btn('view','Văn bản gốc','',x.doc):'')+(t.id?btn('removeTask','Xóa','',t.id):'')+btn('saveTask','Lưu việc','primary'))
 }
 const card=t=>`<div draggable="true" data-task="${esc(t.id)}"><button class="list" data-a="task" data-id="${esc(t.id)}"><small class="${t.date<today()&&t.stage!==stages[2]?'warn':''}">${fmt(t.date)} ${esc(t.time)} · ${esc(t.kind)}</small><br>${esc(t.title)}<br><small>${esc(t.person||t.folder)}</small></button></div>`
 function calendar(){
  const start=new Date(month+'-01T12:00:00'),days=new Date(start.getFullYear(),start.getMonth()+1,0).getDate()
- return '<section><div class="row">'+input('month','Tháng',month,'month')+btn('task','＋ Việc')+'</div><br><div class="cal">'+['T2','T3','T4','T5','T6','T7','CN'].map(t=>'<b>'+t+'</b>').join('')+'<span></span>'.repeat((start.getDay()+6)%7)+Array.from({length:days},(_,i)=>{
+ return '<section><div class="row">'+input('month','Tháng',month,'month')+btn('ics','Xuất lịch .ics')+btn('task','＋ Việc')+'</div><br><div class="cal">'+['T2','T3','T4','T5','T6','T7','CN'].map(t=>'<b>'+t+'</b>').join('')+'<span></span>'.repeat((start.getDay()+6)%7)+Array.from({length:days},(_,i)=>{
  const day=month+'-'+String(i+1).padStart(2,'0')
  return '<div class="'+(day===today()?'today':'')+'">'+btn('day',i+1,'link',day)+db.tasks.filter(t=>t.date===day).map(t=>btn('task',(t.time||'')+' '+t.title,'list',t.id)).join('')+'</div>'
  }).join('')+'</div></section>'
@@ -294,17 +362,18 @@ function word(s,name){
  download('{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\f0\\fs28 '+unicode+'}',name+'.rtf','application/rtf')
 }
 function settings(){
- return '<section><div class="row">'+input('unit','Đơn vị',db.unit)+btn('unit','Lưu')+btn('dark','Sáng / tối')+btn('big','Cỡ chữ')+btn('notify','Bật nhắc việc')+'</div><br><div class="row">'+btn('export','Sao lưu','primary')+btn('import','Phục hồi')+btn('previous','Quay về lần lưu trước')+btn('password',key?'Đổi mật khẩu':'Đặt mật khẩu')+(key?btn('lock','Khóa'):'')+'</div><p>Kho '+(key?'đã mã hóa':'chưa mã hóa')+'. Bản sao trước nằm cùng trình duyệt. Hãy xuất bản sao ra ổ riêng.</p></section><section><h2>Quy tắc gợi ý khi nhận</h2><div class="row">'+input('keyword','Từ khóa')+sel('target','Thư mục',db.folders)+btn('rule','Thêm')+'</div>'+db.rules.map((r,i)=>btn('unrule',r.word+' → '+r.folder+' ×','list',i)).join('')+'</section><section><h2>Ẩn hoặc hiện thẻ</h2>'+nav.slice(1,10).map((n,i)=>btn('toggle',(db.hidden.includes(i+1)?'○ ':'✓ ')+n,'',i+1)).join('')+'</section><section><h2>Nhật ký thao tác</h2>'+db.log.map(l=>'<p>'+esc(l.time+' · '+l.msg)+'</p>').join('')+'</section>'
+ return toolsPanel()+'<section><div class="row">'+input('unit','Đơn vị',db.unit)+btn('unit','Lưu')+btn('dark','Sáng / tối')+btn('big','Cỡ chữ')+btn('notify','Bật nhắc việc')+'</div><br><div class="row">'+btn('export','Sao lưu','primary')+btn('import','Phục hồi')+btn('previous','Quay về lần lưu trước')+btn('password',key?'Đổi mật khẩu':'Đặt mật khẩu')+(key?btn('lock','Khóa'):'')+'</div><p>Kho '+(key?'đã mã hóa':'chưa mã hóa')+'. Bản sao trước nằm cùng trình duyệt. Hãy xuất bản sao ra ổ riêng.</p></section><section><h2>Quy tắc gợi ý khi nhận</h2><div class="row">'+input('keyword','Từ khóa')+sel('target','Thư mục',db.folders)+btn('rule','Thêm')+'</div>'+db.rules.map((r,i)=>btn('unrule',r.word+' → '+r.folder+' ×','list',i)).join('')+'</section><section><h2>Ẩn hoặc hiện thẻ</h2>'+nav.slice(1,10).map((n,i)=>btn('toggle',(db.hidden.includes(i+1)?'○ ':'✓ ')+n,'',i+1)).join('')+'</section><section><h2>Nhật ký thao tác</h2>'+db.log.map(l=>'<p>'+esc(l.time+' · '+l.msg)+'</p>').join('')+'</section>'
 }
 function render(){
  document.body.className=(db.dark?'dark ':'')+(db.big?'big':'')
- shell.innerHTML=`<aside><div class="brand"><i>★</i><div>HỒ SƠ<br><small>CTĐ · CTCT</small></div></div>${nav.map((n,i)=>db.hidden.includes(i)?'':(i===0?'<small>KHÔNG GIAN LÀM VIỆC</small>':i===4?'<small>ĐIỀU HÀNH</small>':i===9?'<small>HỆ THỐNG</small>':'')+`<button data-a="go" data-id="${i}" class="${i===page?'active':''}"><b>${'⌂⇩▤▥✎☷□◫◇♲⚙?'.charAt(i)}</b>${n}</button>`).join('')}<div class="grow"></div><small>●　Ngoại tuyến　0.1</small></aside>
- <main><header><input id="q" placeholder="Tìm trong văn bản · Nhấn Enter" value="${esc(q)}">${btn('palette','Ctrl + K')}<span class="grow"></span>${before?btn('undo','↶ Hoàn tác'):''}${key?btn('lock','Khóa'):''}${btn('files','＋ Nhận tệp','primary')}</header><article><div class="row"><div class="grow"><small>${esc(db.unit||'Không gian cá nhân')}　/　${fmt(today())}</small><h1>${nav[page]}</h1></div>${page===0?btn('go','✎　Soạn văn bản','',4):''}</div>${[
+ shell.innerHTML=`<aside><div class="brand"><i>★</i><div>HỒ SƠ<br><small>CTĐ · CTCT</small></div></div>${nav.map((n,i)=>db.hidden.includes(i)?'':(i===0?'<small>KHÔNG GIAN LÀM VIỆC</small>':i===4?'<small>ĐIỀU HÀNH</small>':i===9?'<small>HỆ THỐNG</small>':'')+`<button data-a="go" data-id="${i}" class="${i===page?'active':''}"><b>${'⌂⇩▤▥✎☷□◫◇♲⚙?'.charAt(i)}</b>${n}</button>`).join('')}<div class="grow"></div><small>●　Cục bộ　0.2</small></aside>
+ <main><header><input id="q" placeholder="Tìm trong văn bản · Nhấn Enter" value="${esc(q)}">${btn('palette','Ctrl + K')}<span class="grow"></span>${before?btn('undo','↶ Hoàn tác'):''}${key?btn('lock','Khóa'):''}${btn('files','＋ Nhận tệp','primary')}</header><div class="noPrint" id="alerts"></div><article><div class="row"><div class="grow"><small>${esc(db.unit||'Không gian cá nhân')}　/　${fmt(today())}</small><h1>${nav[page]}</h1></div>${page===0?btn('go','✎　Soạn văn bản','',4):''}</div>${[
  dashboard,()=>drop()+pending.map(d=>btn('pending',d.name,'list',d.id)).join('')+'<p>Chỉ tiếp nhận tài liệu không mật. Với ảnh, dùng OCR-Windows trong gói Windows rồi nhập đồng thời ảnh và tệp .ocr.txt cùng tên.</p>',archive,archive,compose,
  ()=>btn('task','＋ Thêm việc','primary')+'<br><br><div class="board">'+stages.map((s,i)=>'<section data-stage="'+i+'"><h2>'+s+'</h2>'+db.tasks.filter(t=>t.stage===s).map(card).join('')+'</section>').join('')+'</div>',
  calendar,report,()=>'<section>'+btn('note','＋ Ghi sổ','primary')+btn('quiz','Tạo đề')+db.notes.map(n=>btn('note',fmt(n.date)+' · '+n.kind+' · '+n.title+' '+n.amount,'list',n.id)).join('')+'</section>',archive,settings,
  ()=>'<section><h2>Bắt đầu với dữ liệu thử</h2><p>1. Trong Thiết đặt, ghi tên đơn vị và đặt mật khẩu. Quên mật khẩu sẽ không mở được kho đã mã hóa.</p><p>2. Thả tệp vào trang. Kiểm tra số, ngày và trích yếu. Chọn Đến hoặc Đi rồi lưu. Điền hạn để tạo việc lần đầu. Sau đó sửa việc riêng trên Bảng việc.</p><p>3. Gõ từ khóa rồi Enter. Trong Kho, chọn hai dòng để so sánh phần chữ. Thêm thư mục con bằng dấu /.</p><p>4. Kéo việc giữa các cột. Nhắc việc chỉ chạy khi trang mở. Kéo khối ở Tổng quan để đổi thứ tự.</p><p>5. Ghi số liệu cùng tên và đơn vị tính trong Nghiệp vụ. Mở Báo cáo, chọn kỳ, kiểm tra và in.</p><p>6. Xuất sao lưu trước khi đổi máy, đổi đường dẫn HTML, gỡ tiện ích hoặc xóa dữ liệu trình duyệt. Ba bản có kho riêng. Không dùng chế độ ẩn danh.</p><p>Không sử dụng cho tài liệu mật. Cảnh báo từ khóa có thể bỏ sót. Soát chữ chỉ để tham khảo.</p></section>'
  ][page]()}</article></main>`
+ reminders()
 }
 
 function go(n,f={},search=''){closeBox();page=n;filters=f;q=search;selection.clear();render();scrollTo(0,0)}
@@ -319,11 +388,30 @@ async function restore(p){
  const o=await unpack(p),x=p.iv?o.data:o
  if(!x||!['docs','tasks','notes','folders','log','templates','rules','hidden','order'].every(k=>Array.isArray(x[k]))||!x.docs.every(d=>typeof d.date==='string'&&typeof d.title==='string'&&typeof d.id==='string')||!x.tasks.every(t=>typeof t.date==='string')||!x.folders.every(f=>typeof f==='string'))throw Error('Bản sao không hợp lệ')
  if(!x.order.every(i=>[0,1,2].includes(i))||!x.notes.every(z=>typeof z.date==='string')||!x.docs.every(z=>typeof z.folder==='string'&&typeof z.body==='string')||!x.rules.every(z=>typeof z.word==='string'))throw Error('Cấu trúc sao lưu không hợp lệ')
- if(confirm('Thay kho hiện tại bằng '+x.docs.length+' hồ sơ? Kho sẽ sử dụng thiết lập mật khẩu hiện tại.')){await save('Phục hồi kho',()=>db=x);go(0)}
+ if(confirm('Thay kho hiện tại bằng '+x.docs.length+' hồ sơ? Kho sẽ sử dụng thiết lập mật khẩu hiện tại.')){await save('Phục hồi kho',()=>db={...x,frequency:'Tắt'});go(0)}
 }
 async function act(a,id){
  const d=get(id),n=Number(id),picked=visible.filter(x=>selection.has(x.id)),t=db.tasks.find(x=>x.id===id)
  switch(a){
+ case 'later':case 'mute':return save('Điều chỉnh nhắc việc',()=>{t.muted=a==='mute';t.snooze=Date.now()+600000})
+ case 'ics':return download(calendarFile(db.tasks.filter(t=>t.date.startsWith(month))),month+'.ics','text/calendar;charset=utf-8')
+ case 'health':return health()
+ case 'schedule':{
+ const frequency=val('frequency')
+ if(frequency!=='Tắt'){
+ if(!key)return alert('Đặt mật khẩu trước để mã hóa bản sao.')
+ if(!window.showDirectoryPicker)return alert('Trình duyệt thiếu quyền chọn thư mục. Dùng Sao lưu thủ công.')
+ const dir=await window.showDirectoryPicker({mode:'readwrite'})
+ await request(store.transaction('vault','readwrite').objectStore('vault').put(dir,'dir'))
+ }
+ await save('Cập nhật lịch sao lưu',()=>db.frequency=frequency)
+ return external(true)}
+ case 'now':if(!key||!db.frequency||db.frequency==='Tắt')return alert('Đặt mật khẩu và áp dụng lịch trước.');return external(true)
+ case 'roll':case 'annual':{
+ const y=val('year');if(!/^[1-9][0-9]{3}$/.test(y)||y==='9999')return alert('Năm không hợp lệ.')
+ const data=yearData(y,a==='roll')
+ if(confirm('Xuất '+data.docs.length+' văn bản và '+data.tasks.length+' công việc. '+(key?'Đã bật mã hóa.':'Bản sao không mã hóa.')))download(JSON.stringify(await pack(data)),'HoSo-'+data.year+'.qlhs')
+ return}
  case 'go':return go(n)
  case 'stat':return go(n>1?5:2,n===1?{book:'Đến'}:{})
  case 'close':return closeBox()
@@ -429,7 +517,7 @@ async function act(a,id){
  const x={...editing,...form()},list=a==='saveTask'?db.tasks:db.notes
  if(!x.title.trim()||!x.date||!$('dialog form').reportValidity())return alert('Kiểm tra tiêu đề và ngày.')
  if(a==='saveNote'&&x.amount!==''&&list.some(y=>y.id!==x.id&&y.title===x.title&&y.unit===x.unit&&y.date===x.date)&&!confirm('Trùng chỉ tiêu, ngày và đơn vị. Vẫn cộng?'))return
- return save('Ghi '+x.title,()=>{const old=list.find(y=>y.id===x.id);if(old)Object.assign(old,x);else list.unshift(x)})}
+ return save('Ghi '+x.title,()=>{const old=list.find(y=>y.id===x.id);if(a==='saveTask'){x.muted=false;x.snooze=0;if(old?.date!==x.date)x.anchor=null;complete(x)}if(old)Object.assign(old,x);else list.unshift(x)})}
  case 'removeTask':case 'removeNote':if(confirm('Xóa mục này?'))return save('Xóa mục',()=>{const k=a==='removeTask'?'tasks':'notes';db[k]=db[k].filter(z=>z.id!==id)});return
  case 'run':if(!val('from')||!val('to')||val('from')>val('to'))return alert('Kiểm tra kỳ báo cáo');range={from:val('from'),to:val('to'),folder:val('sector'),period:val('period')};return render()
  case 'reportWord':return word($('#report').innerText,'Bao-cao')
@@ -488,7 +576,7 @@ document.ondrop=async e=>{
  try{
  if(e.dataTransfer.files.length){const items=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry?.()).filter(Boolean);return await receive(items.length?(await Promise.all(items.map(walk))).flat():[...e.dataTransfer.files])}
  const stage=e.target.closest('[data-stage]')?.dataset.stage,panel=e.target.closest('[data-panel]')?.dataset.panel
- if(dragging?.task&&stage!=null)await save('Chuyển tiến độ',()=>db.tasks.find(t=>t.id===dragging.task).stage=stages[stage])
+ if(dragging?.task&&stage!=null)await save('Chuyển tiến độ',()=>{const item=db.tasks.find(t=>t.id===dragging.task);item.stage=stages[stage];complete(item)})
  else if(dragging?.panel!=null&&panel!=null)await save('Sắp xếp tổng quan',()=>{const i=db.order.indexOf(+panel);db.order.splice(db.order.indexOf(+dragging.panel),1);db.order.splice(i,0,+dragging.panel)})
  }catch(err){fail(err)}
 }
@@ -497,7 +585,7 @@ setInterval(()=>{
  if(locked||!db.notify||!window.Notification||Notification.permission!=='granted')return
  for(const t of db.tasks){
  const delta=Date.now()-new Date(t.date+'T'+(t.time||'08:00')).getTime(),i=Math.floor(delta/300000)
- if(t.stage===stages[2]||i<0||i>=Number(t.times||1)||sent.get(t.id)===i)continue
+ if(t.muted||t.snooze>Date.now()||t.stage===stages[2]||i<0||i>=Number(t.times||1)||sent.get(t.id)===i)continue
  sent.set(t.id,i);const n=new Notification('Đến hạn xử lý',{body:key?'Mở kho để xem':t.title})
  n.onclick=()=>{window.focus();if(!modal.open)task(t)}
  }

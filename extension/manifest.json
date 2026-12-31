@@ -1,7 +1,7 @@
 {
  "manifest_version":3,
  "name":"Hồ sơ • CTĐ, CTCT",
- "version":"0.1.0",
+ "version":"0.2.0",
  "description":"Kho văn bản và công việc ngoại tuyến.",
  "action":{"default_title":"Mở Hồ sơ"},
  "background":{"service_worker":"open.js"},

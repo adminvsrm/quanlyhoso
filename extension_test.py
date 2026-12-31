@@ -1,10 +1,11 @@
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from playwright.sync_api import sync_playwright
 
 ext = Path(__file__).resolve().parent / "extension"
 with TemporaryDirectory() as profile, sync_playwright() as pw:
-    ctx = pw.chromium.launch_persistent_context(profile, channel="chromium", headless=True,
+    ctx = pw.chromium.launch_persistent_context(profile, channel="chromium", executable_path=os.getenv("CFT_BIN"), headless=True,
         args=[f"--disable-extensions-except={ext}", f"--load-extension={ext}"])
     try:
         worker = next(iter(ctx.service_workers), None) or ctx.wait_for_event("serviceworker")

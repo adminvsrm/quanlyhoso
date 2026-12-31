@@ -1,6 +1,13 @@
 # Hồ sơ · CTĐ, CTCT
 
-Bản thử nghiệm 0.1 cho một người dùng. Chỉ dùng dữ liệu thử hoặc tài liệu không mật được phép xử lý trên máy. Không dùng để quản lý bí mật nhà nước. Mã nguồn viết mới, độc lập với bộ cài 4.17.0 và sách hướng dẫn 3.6.
+Bản thử nghiệm 0.2 cho một người dùng. Chỉ dùng dữ liệu thử hoặc tài liệu không mật được phép xử lý trên máy. Không dùng để quản lý bí mật nhà nước. Mã nguồn viết mới, độc lập với bộ cài 4.17.0 và sách hướng dẫn 3.6.
+
+## Bổ sung ở 0.2
+
+- [Bản web GitHub Pages](https://adminvsrm.github.io/quanlyhoso/) dành cho dữ liệu thử. Để làm việc ngoại tuyến, tải HTML xuống máy trước. Tránh đưa dữ liệu nội bộ vào trang công khai vì các dự án Pages trên cùng tên miền có thể dùng chung vùng lưu trình duyệt.
+- Chọn chu kỳ tuần, tháng, quý hoặc năm khi tạo việc. Hoàn thành một kỳ sẽ sinh kỳ kế tiếp, giữ ngày gốc khi qua tháng ngắn. Thanh nhắc cho phép hoãn 10 phút hoặc tắt. Xuất .ics theo tháng để nhập lịch ngoài.
+- Thiết đặt → Kiểm tra kho để rà soát dung lượng, tên, độ sâu và tệp trùng. Xuất kho năm lấy văn bản, việc, ghi chép trong năm cùng tài liệu liên kết công việc. Tạo kho năm sau xuất cấu hình, mẫu và toàn bộ việc mở kèm văn bản liên quan. Đây là bản sao .qlhs, chưa phải gói nộp lưu theo biểu mẫu cơ quan. Phục hồi trong hồ sơ trình duyệt mới để giữ nguyên kho cũ.
+- Đặt mật khẩu trước khi áp dụng lịch sao lưu. Trình duyệt hỗ trợ chọn thư mục có thể ghi bản đầy đủ mỗi lần mở, sau 24 giờ hoặc 7 ngày trong lúc mở. Kiểm tra quyền ghi và dung lượng định kỳ. Không tự xóa bản cũ. Lịch bị tắt sau phục hồi.
 
 ## Bắt đầu
 
@@ -33,8 +40,8 @@ Các trình duyệt, hồ sơ người dùng, tiện ích và đường dẫn kh
 
 Xuất .qlhs ra ổ riêng trước khi đổi máy, di chuyển tệp, gỡ tiện ích hoặc dọn dữ liệu trình duyệt. Thử phục hồi trong hồ sơ trình duyệt riêng. Chỉ nhập bản sao tin cậy. Phục hồi thay thế toàn bộ kho và áp dụng thiết lập mật khẩu tại đích.
 
-Chưa có đồng bộ nhiều máy, QR/Wi-Fi, sao lưu theo lịch ra ổ đĩa, nộp lưu/chuyển năm tự động, kéo tệp trực tiếp sang ứng dụng khác, ảnh thu nhỏ Office theo trang, soát thể thức toàn diện, nhập biểu Excel tùy ý, xuất PPTX, lịch lặp chạy nền, luồng trình ký nhiều tài khoản hoặc chữ ký số. Các sổ nghiệp vụ là biểu mẫu ghi chép cơ bản.
+Chưa có đồng bộ nhiều máy, QR/Wi-Fi, kéo tệp trực tiếp sang ứng dụng khác, ảnh thu nhỏ Office theo trang, soát thể thức toàn diện, nhập biểu Excel tùy ý, xuất PPTX, lịch lặp chạy nền, luồng trình ký nhiều tài khoản hoặc chữ ký số. Các sổ nghiệp vụ là biểu mẫu ghi chép cơ bản.
 
 ## Kiểm thử
 
-Đã chạy thử giao diện trong Chromium tích hợp Qt trên Linux với tệp thử, 12 màn hình, nhập siêu dữ liệu, liên kết việc, tìm không dấu, thùng rác, mã hóa và phục hồi, ghép tệp chữ OCR. Chưa chạy trên Windows thật hoặc kiểm thử cài tiện ích trong Chrome chính thức. OCR Windows, Bluetooth, thông báo và độ tương thích Office cần kiểm tra tại máy đích. Để chạy bài thử tự động trong hồ sơ Chromium tạm thời, cài Python Playwright và Chromium trước rồi chạy python smoke.py. Không chạy thử vào kho đang sử dụng.
+Đã chạy thử giao diện trong Chromium tích hợp Qt trên Linux với tệp thử, 12 màn hình, nhập siêu dữ liệu, liên kết việc, tìm không dấu, thùng rác, mã hóa và phục hồi, ghép tệp chữ OCR. Xem kết quả theo commit tại [Actions](https://github.com/adminvsrm/quanlyhoso/actions). Máy Windows Server chạy tự động không thay thế Windows 10/11. OCR Windows, Bluetooth, thông báo và độ tương thích Office cần kiểm tra tại máy đích. Để chạy bài thử tự động trong hồ sơ Chromium tạm thời, cài Python Playwright và Chromium trước rồi chạy python smoke.py. Không chạy thử vào kho đang sử dụng.

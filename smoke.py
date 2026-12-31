@@ -30,6 +30,15 @@ with sync_playwright() as playwright:
  if(!val("body").includes("Việc đã hoàn thành"))throw Error("outline")
  closeBox()
  if(!backup.iv||db.docs.length!==2||db.tasks.length!==1||db.docs.find(x=>x.id===d.id).note!=='abc')throw Error('restore')
+ const next=yearData('2026',true)
+ if(next.docs.length!==1||next.year!==2027||db.docs.length!==2)throw Error('year')
+ if((await unpack(await pack(next))).data.docs.length!==1)throw Error('year encryption')
+ const item={id:uid(),title:'Báo cáo tháng',date:'2027-01-31',cycle:cycles[2],stage:stages[2]}
+ complete(item);complete(item)
+ if(db.tasks.length!==2||db.tasks[1].date!=='2027-02-28')throw Error('February')
+ db.tasks[1].stage=stages[2];complete(db.tasks[1])
+ if(db.tasks[2].date!=='2027-03-31'||!calendarFile(db.tasks).includes('20270331'))throw Error('March')
+ go(10);health();closeBox()
  return [fields,db.docs.length,db.tasks.length,db.docs.find(x=>x.id===d.id).note,!!backup.iv]
 })()""")
     print(ascii(result))
