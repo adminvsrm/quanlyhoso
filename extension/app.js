@@ -32,10 +32,10 @@ async function unpack(p){
  if(!p.iv)return p.data
  const pass=await new Promise(resolve=>{
  box('Mở kho',input('unlockPass','Mật khẩu','','password'),btn('submitUnlock','Mở kho','primary'))
- const finish=()=>{const v=val('unlockPass');closeBox();resolve(v)}
+ const finish=()=>{modal.onclose=null;const v=val('unlockPass');closeBox();resolve(v)}
  $('dialog form').onsubmit=e=>{e.preventDefault();finish()}
  $('dialog [data-a=submitUnlock]').onclick=finish
- modal.onclose=()=>{modal.onclose=null;resolve('')}
+ modal.onclose=()=>{if(modal.open)return;modal.onclose=null;resolve('')}
  });if(!pass)throw Error('Đã hủy mở kho')
  const k=await derive(pass,p.salt)
  const data=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(p.iv)},k,bytes(p.data))))

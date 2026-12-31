@@ -2,7 +2,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as playwright:
-    browser = playwright.chromium.launch()
+    browser = playwright.chromium.launch(channel="chromium")
     page = browser.new_page(offline=True)
     page.goto(Path(__file__).with_name("HoSo.html").resolve().as_uri())
     page.wait_for_selector("h1")

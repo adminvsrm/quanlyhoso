@@ -28,15 +28,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install playwright && playwright install chromium
+      - run: pip install playwright && playwright install chromium --no-shell
       - run: python smoke.py
       - run: python extension_test.py
         if: always()
       - uses: browser-actions/setup-chrome@v2
+        if: always()
         id: chrome
         with:
           chrome-version: stable
       - name: Load MV3 on Chrome for Testing
+        if: always()
         run: python extension_test.py
         env:
           CFT_BIN: ${{ steps.chrome.outputs.chrome-path }}

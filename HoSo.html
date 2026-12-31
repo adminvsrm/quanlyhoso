@@ -1,4 +1,4 @@
-<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zYqCNRPMkPSlKtaxaHopvItfyTOmR4GICERv1Z0fUrE='; style-src 'unsafe-inline' 'self'; img-src data: blob: 'self'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/EDJn2Ww62/qT2LLzMnu09g9Z6DsDdAez72dKzcCQM0='; style-src 'unsafe-inline' 'self'; img-src data: blob: 'self'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Hồ sơ · CTĐ, CTCT</title><style>*{box-sizing:border-box}body{--bg:#f4f6fa;--paper:white;--ink:#182942;--muted:#607189;--line:#dee5ed;--red:#aa2939;--pale:#fbecee;margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI",Arial,sans-serif}
 body.dark{--bg:#101923;--paper:#1b293c;--ink:#edf4ff;--muted:#b0c2d5;--line:#354760;--red:#cb4053;--pale:#582d3c;color-scheme:dark}body.big{font-size:17px}
 aside{width:226px;background:#15263f;color:#d2dbea;position:fixed;inset:0 auto 0 0;display:flex;flex-direction:column;overflow:auto;padding:23px 14px;gap:5px}
@@ -62,10 +62,10 @@ async function unpack(p){
  if(!p.iv)return p.data
  const pass=await new Promise(resolve=>{
  box('Mở kho',input('unlockPass','Mật khẩu','','password'),btn('submitUnlock','Mở kho','primary'))
- const finish=()=>{const v=val('unlockPass');closeBox();resolve(v)}
+ const finish=()=>{modal.onclose=null;const v=val('unlockPass');closeBox();resolve(v)}
  $('dialog form').onsubmit=e=>{e.preventDefault();finish()}
  $('dialog [data-a=submitUnlock]').onclick=finish
- modal.onclose=()=>{modal.onclose=null;resolve('')}
+ modal.onclose=()=>{if(modal.open)return;modal.onclose=null;resolve('')}
  });if(!pass)throw Error('Đã hủy mở kho')
  const k=await derive(pass,p.salt)
  const data=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(p.iv)},k,bytes(p.data))))
