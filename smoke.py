@@ -32,5 +32,5 @@ with sync_playwright() as playwright:
  if(!backup.iv||db.docs.length!==2||db.tasks.length!==1||db.docs.find(x=>x.id===d.id).note!=='abc')throw Error('restore')
  return [fields,db.docs.length,db.tasks.length,db.docs.find(x=>x.id===d.id).note,!!backup.iv]
 })()""")
-    print(result)
+    print(ascii(result))
     browser.close()
